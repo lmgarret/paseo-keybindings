@@ -63,7 +63,13 @@ function RowActions({
     show ? (
       <Button key={label} theme={theme} icon={icon} variant="ghost" accessibilityLabel={label} disabled={disabled} onPress={onPress} />
     ) : null;
-  if (row.readOnly) return null;
+  // Read-only rows show a lock where editable rows have their buttons.
+  if (row.readOnly)
+    return (
+      <View accessibilityLabel={`${row.title} is read-only`} style={{ padding: 6 }}>
+        <Icon name="Lock" size={14} color={theme.colors.foregroundMuted} />
+      </View>
+    );
   return (
     <View style={{ flexDirection: "row", gap: 2 }}>
       {action("Pencil", `Change keybinding for ${row.title}`, onEdit, row.source !== "unbound")}
@@ -217,6 +223,8 @@ export function createShortcutsScreen(navigation: ShortcutsNavigation) {
       );
       // User rows get an accent bar on the left, like VS Code's "modified" marker in its settings editor.
       const marker = { borderLeftWidth: 2, borderLeftColor: isUser ? c.accent : "transparent" };
+      // Read-only rows (Paseo's digit/chord shortcuts, desktop menu items) are greyed out.
+      const dim = row.readOnly ? { opacity: 0.5 } : null;
       const condition = row.when ?? row.note ?? "";
       const conditionStyle = row.note && !row.when ? { fontStyle: "italic" as const } : { fontFamily: MONO };
       const onPress = () => {
@@ -230,7 +238,7 @@ export function createShortcutsScreen(navigation: ShortcutsNavigation) {
             onPress={onPress}
             accessibilityRole="button"
             accessibilityLabel={`${row.title}, ${row.key || "unbound"}`}
-            style={{ padding: 12, paddingLeft: 10, gap: 6, borderBottomWidth: 1, borderBottomColor: c.border, ...marker }}
+            style={{ padding: 12, paddingLeft: 10, gap: 6, borderBottomWidth: 1, borderBottomColor: c.border, ...marker, ...dim }}
           >
             <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
               <Text style={[cell, { fontWeight: "600", flex: 1 }]}>{row.title}</Text>
@@ -262,6 +270,7 @@ export function createShortcutsScreen(navigation: ShortcutsNavigation) {
             borderBottomWidth: 1,
             borderBottomColor: c.border,
             ...marker,
+            ...dim,
             // `hovered` exists on react-native-web only.
             backgroundColor: (state as { hovered?: boolean }).hovered || state.pressed ? withAlpha(c.accent, 0.06) : "transparent",
           })}
