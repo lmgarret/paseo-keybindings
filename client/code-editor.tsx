@@ -77,6 +77,11 @@ function Highlighted({ theme, value, diagnostics }: { theme: PluginTheme; value:
         <Text
           key={i}
           style={{
+            // Set on every token: nested Text does not reliably inherit the font on web, and any
+            // width mismatch with the textarea underneath shifts the caret and selection.
+            fontFamily: MONO,
+            fontSize: FONT_SIZE,
+            lineHeight: LINE_HEIGHT,
             color,
             fontStyle: token.kind.endsWith("Comment") ? "italic" : "normal",
             textDecorationLine: problem ? "underline" : "none",
