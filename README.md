@@ -27,7 +27,16 @@ No bindings ship by default: until you add one, every key behaves as before.
 
 Requires Paseo 0.17.3 or later, with plugins enabled (Settings → Plugins).
 
+Install it from the Paseo plugin registry:
+
 ```bash
+paseo plugin add lmgarret/keybindings
+```
+
+Or directly from npm or GitHub:
+
+```bash
+paseo plugin install npm:@lmgarret/paseo-keybindings
 paseo plugin install github:lmgarret/paseo-keybindings
 ```
 
