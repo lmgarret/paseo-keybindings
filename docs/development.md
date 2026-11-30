@@ -46,8 +46,12 @@ handles that (Paseo's implementation first), but check that the plugin's fallbac
 
 ## Releasing
 
-Git tags are the version: `package.json` has none, and Paseo pins installs to a tag or commit.
-Either push a `vX.Y.Z` tag, or run the Release workflow from the Actions tab, which picks the next
-version from the commits since the last tag (the first release needs an explicit version). Both
-create a GitHub release with a generated changelog. Then submit the new tag to the Paseo plugin
-registry.
+Git tags are the version: `package.json` keeps `0.0.0`, and the Release workflow stamps the tag's
+version before publishing. Either push a `vX.Y.Z` tag, or run the Release workflow from the Actions
+tab, which picks the next version from the commits since the last tag. Both publish
+`@lmgarret/paseo-keybindings` to npm and create a GitHub release with a generated changelog.
+
+npm publishing uses trusted publishing: the package's settings on npmjs.com trust the
+`lmgarret/paseo-keybindings` repository, the `release.yml` workflow, and the `release`
+environment, so no npm token is stored. The Paseo plugin registry lists the npm package and opens
+its own bump pull request for each new version; a maintainer there merges it.
