@@ -1,6 +1,5 @@
 {
-  "name": "paseo-keybindings",
-  "private": true,
+  "name": "@lmgarret/paseo-keybindings",
   "description": "VS Code-style, focus-aware keyboard shortcuts for Paseo",
   "license": "MIT",
   "keywords": [
@@ -46,5 +45,9 @@
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
     "zod": "^4.4.3"
+  },
+  "version": "0.0.0",
+  "publishConfig": {
+    "access": "public"
   }
 }
