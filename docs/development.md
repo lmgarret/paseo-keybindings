@@ -15,7 +15,7 @@ index.client.tsx       listener, live user bindings, screens, Command Center ite
 index.server.ts        keybindings.read / keybindings.write / keybindings.watch
 server/store.ts        file read, compare-and-swap write, directory watch
 shared/contracts.ts    RPC and subscription contracts
-client/web.ts          only DOM module: listener, contexts, commands, key recorder, editor helpers
+client/web.ts          only DOM module: key/mouse listeners, contexts, commands, recorder, editor helpers
 client/shortcuts-screen.tsx, binding-dialog.tsx   Keyboard Shortcuts table
 client/json-screen.tsx, code-editor.tsx           JSON editor
 client/jsonc.ts        JSONC tokenizer, parser with ranges, formatter
@@ -23,6 +23,7 @@ client/user-bindings.ts  validation and comment-preserving edits of the user fil
 client/table-model.ts  table rows and row actions
 client/completions.ts, editor-ops.ts, catalog.ts
 client/keys.ts         key string parsing, event normalization
+client/mouse.ts        mouse button and wheel events as chords, wheel step detection
 client/when.ts         when-clause compiler
 client/keybindings.ts  binding compilation and resolution
 client/text-motion.ts  word/line boundaries for inputs

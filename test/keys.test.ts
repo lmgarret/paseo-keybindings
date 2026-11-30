@@ -34,6 +34,27 @@ describe("parseChord", () => {
   });
 });
 
+describe("mouse keys", () => {
+  it("parses buttons and wheel directions like keys", () => {
+    expect(formatChord(parseChord("Ctrl+Click"))).toBe("ctrl+click");
+    expect(formatChord(parseChord("alt+wheelUp"))).toBe("alt+wheelup");
+    expect(formatChord(parseChord("rightclick"))).toBe("rightclick");
+    expect(formatChord(parseChord("mouse4"))).toBe("mouse4");
+  });
+
+  it("accepts aliases", () => {
+    expect(formatChord(parseChord("shift+leftclick"))).toBe("shift+click");
+    expect(formatChord(parseChord("mouseback"))).toBe("mouse4");
+    expect(formatChord(parseChord("mouseforward"))).toBe("mouse5");
+    expect(formatChord(parseChord("cmd+scrolldown"))).toBe("meta+wheeldown");
+  });
+
+  it("rejects a plain click", () => {
+    expect(() => parseChord("click")).toThrow(/needs a modifier/);
+    expect(() => parseChord("leftclick")).toThrow(/needs a modifier/);
+  });
+});
+
 describe("chordFromEvent", () => {
   it("uses the physical letter so Alt/Shift/layout do not change it", () => {
     expect(chordFromEvent(event({ key: "∫", code: "KeyB", altKey: true }))).toEqual(parseChord("alt+b"));

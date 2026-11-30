@@ -16,11 +16,38 @@ export interface Completions {
 }
 
 const PROPERTIES: CompletionItem[] = [
-  { label: "key", detail: 'Key, e.g. "ctrl+c"', insert: "key" },
+  { label: "key", detail: 'Key, e.g. "ctrl+c" or "ctrl+click"', insert: "key" },
   { label: "command", detail: "Command to run", insert: "command" },
   { label: "when", detail: "Condition, e.g. \"!terminalFocus\"", insert: "when" },
   { label: "args", detail: "Command arguments", insert: "args" },
 ];
+
+// Multi-letter key names. Single characters are left alone, so typing "ctrl+c" pops up nothing.
+const KEY_NAMES: CompletionItem[] = [
+  ["left", "Arrow left"],
+  ["right", "Arrow right"],
+  ["up", "Arrow up"],
+  ["down", "Arrow down"],
+  ["home", "Home"],
+  ["end", "End"],
+  ["pageup", "Page up"],
+  ["pagedown", "Page down"],
+  ["backspace", "Backspace"],
+  ["delete", "Delete"],
+  ["enter", "Enter"],
+  ["escape", "Escape"],
+  ["tab", "Tab"],
+  ["space", "Space"],
+  ["click", "Left click (needs a modifier)"],
+  ["middleclick", "Middle click"],
+  ["rightclick", "Right click"],
+  ["mouse4", "Mouse back button"],
+  ["mouse5", "Mouse forward button"],
+  ["wheelup", "Scroll up"],
+  ["wheeldown", "Scroll down"],
+  ["wheelleft", "Scroll left"],
+  ["wheelright", "Scroll right"],
+].map(([label, detail]) => ({ label, detail, insert: label }));
 
 function significantNeighbor(tokens: Token[], index: number, step: 1 | -1): Token | undefined {
   for (let i = index + step; i >= 0 && i < tokens.length; i += step) {
@@ -77,6 +104,18 @@ export function completionsAt(text: string, offset: number): Completions | null 
     ]);
     const ranked = rank(items, text.slice(contentStart, offset));
     return ranked.length ? { from: contentStart, to: contentEnd, items: ranked } : null;
+  }
+
+  if (property === "key") {
+    // The key name after the last "+", from its second letter on, by prefix.
+    let from = offset;
+    while (from > contentStart && text[from - 1] !== "+") from--;
+    let to = offset;
+    while (to < contentEnd && text[to] !== "+") to++;
+    const query = text.slice(from, offset).toLowerCase();
+    if (query.length < 2) return null;
+    const items = KEY_NAMES.filter((k) => k.label.startsWith(query) && k.label !== text.slice(from, to).toLowerCase());
+    return items.length ? { from, to, items } : null;
   }
 
   if (property === "when") {

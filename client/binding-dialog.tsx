@@ -24,7 +24,7 @@ export interface BindingDialogProps {
 }
 
 function validateKey(key: string): string | null {
-  if (!key.trim()) return "Press Record or type a key, e.g. ctrl+shift+c";
+  if (!key.trim()) return "Press Record or type a key, e.g. ctrl+shift+c or ctrl+click";
   try {
     parseChord(key);
     return null;
@@ -55,6 +55,7 @@ export function BindingDialog({ theme, open, title, command, initial, bindingsOn
   const [argsText, setArgsText] = useState("");
   const [recording, setRecording] = useState(false);
   const stopRecording = useRef<(() => void) | null>(null);
+  const mouseArea = useRef<View>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -73,6 +74,7 @@ export function BindingDialog({ theme, open, title, command, initial, bindingsOn
       onChord: (chord) => setKey(formatChord(chord)),
       onEnter: () => setRecording(false),
       onEscape: () => setRecording(false),
+      mouseArea: mouseArea.current,
     });
     stopRecording.current = stop;
     return () => {
@@ -153,7 +155,25 @@ export function BindingDialog({ theme, open, title, command, initial, bindingsOn
               />
             ) : null}
           </View>
-          {recording ? <Text style={hint}>Press the key combination, then Enter. Escape cancels.</Text> : null}
+          {recording ? (
+            <>
+              <Text style={hint}>Press the key combination, then Enter. Escape cancels.</Text>
+              <View
+                ref={mouseArea}
+                style={{
+                  alignItems: "center",
+                  paddingVertical: 14,
+                  borderRadius: 6,
+                  borderWidth: 1,
+                  borderStyle: "dashed",
+                  borderColor: c.accent,
+                  backgroundColor: c.surface1,
+                }}
+              >
+                <Text style={hint}>Or click, right-click, or scroll here with modifiers held</Text>
+              </View>
+            </>
+          ) : null}
           {!keyError ? <KeyCaps theme={theme} value={key} /> : message(keyError, recording ? c.foregroundMuted : c.statusDanger)}
           {taken.length > 0 ? (
             <View style={{ gap: 2 }}>

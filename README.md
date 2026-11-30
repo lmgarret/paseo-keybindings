@@ -60,6 +60,17 @@ Ctrl+C to the terminal:
 With text selected in chat, the composer, or agent output, Ctrl+C copies it. In a focused terminal
 it still reaches the shell as SIGINT.
 
+### Example: mouse bindings
+
+Mouse buttons and the wheel work like keys, with modifiers and `when` clauses:
+
+```json
+[
+  { "key": "rightclick", "command": "terminal.paste", "when": "terminalFocus" },
+  { "key": "alt+wheeldown", "command": "workspace.tab.navigate.relative", "args": { "delta": 1 } }
+]
+```
+
 ### Example: move a Paseo shortcut
 
 As in VS Code, bind the new key and free the old one with a `-command` entry:
@@ -74,8 +85,8 @@ As in VS Code, bind the new key and free the old one with a `-command` entry:
 ## Documentation
 
 - [Editing bindings](docs/editing.md): the Keyboard Shortcuts table and the JSON editor.
-- [Reference](docs/reference.md): binding format, keys, `when` contexts, commands, Paseo actions,
-  and precedence.
+- [Reference](docs/reference.md): binding format, keys and mouse buttons, `when` contexts, commands,
+  Paseo actions, and precedence.
 - [Limitations](docs/limitations.md): platforms, how the Paseo integration works, known gaps.
 - [Development](docs/development.md): local install, tests, and source layout.
 

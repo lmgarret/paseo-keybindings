@@ -1,7 +1,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { FlatList, Icon, TextInput, useToast } from "@getpaseo/plugin/client/ui";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { BindingDialog } from "./binding-dialog";
 import { DEFAULT_KEYBINDINGS } from "./defaults";
@@ -84,6 +84,7 @@ export function createShortcutsScreen(navigation: ShortcutsNavigation) {
     const { file, save } = useKeybindingsFile();
     const [query, setQuery] = useState("");
     const [recordingSearch, setRecordingSearch] = useState(false);
+    const searchMouseArea = useRef<View>(null);
     const [recordedKey, setRecordedKey] = useState<string | undefined>();
     // Set from a row's collision warning: shows every binding on that row's keys.
     const [keyFilter, setKeyFilter] = useState<{ key: string; keys: string[] } | null>(null);
@@ -118,6 +119,7 @@ export function createShortcutsScreen(navigation: ShortcutsNavigation) {
       return recordKeys({
         onChord: (chord) => setRecordedKey(formatChord(chord)),
         onEscape: () => setRecordingSearch(false),
+        mouseArea: searchMouseArea.current,
       });
     }, [recordingSearch]);
 
@@ -364,11 +366,16 @@ export function createShortcutsScreen(navigation: ShortcutsNavigation) {
                   />
                 </View>
               ) : recordingSearch ? (
-                <View style={{ flex: 1, paddingVertical: 7, flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <View
+                  ref={searchMouseArea}
+                  style={{ flex: 1, paddingVertical: 7, flexDirection: "row", alignItems: "center", gap: 8 }}
+                >
                   {recordedKey ? (
                     <KeyCaps theme={theme} value={recordedKey} />
                   ) : (
-                    <Text style={muted}>Press a key combination to find its bindings (Escape to stop)</Text>
+                    <Text style={muted}>
+                      Press a key combination, or click or scroll here, to find its bindings (Escape to stop)
+                    </Text>
                   )}
                 </View>
               ) : (
