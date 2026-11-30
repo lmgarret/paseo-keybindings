@@ -1,12 +1,13 @@
 // Key chords: parse "ctrl+shift+c" strings and normalize keyboard events to the same shape.
-// Pure module (no DOM), so it is unit-tested directly.
+// Mouse buttons and wheel directions are keys too ("ctrl+click", "alt+wheelup"); mouse.ts turns
+// mouse events into chords. Pure module (no DOM), so it is unit-tested directly.
 
 export interface Chord {
   ctrl: boolean;
   shift: boolean;
   alt: boolean;
   meta: boolean;
-  /** Canonical, lowercase key name, e.g. "c", "1", "/", "left", "backspace". */
+  /** Canonical, lowercase key name, e.g. "c", "1", "/", "left", "backspace", "click", "wheelup". */
   key: string;
 }
 
@@ -45,7 +46,26 @@ const KEY_ALIASES: Record<string, string> = {
   " ": "space",
   spacebar: "space",
   plus: "+",
+  leftclick: "click",
+  mouseback: "mouse4",
+  mouseforward: "mouse5",
+  scrollup: "wheelup",
+  scrolldown: "wheeldown",
+  scrollleft: "wheelleft",
+  scrollright: "wheelright",
 };
+
+/** Mouse buttons, indexed by DOM `MouseEvent.button` (3 and 4 are the back and forward buttons). */
+export const MOUSE_BUTTON_KEYS = ["click", "middleclick", "rightclick", "mouse4", "mouse5"] as const;
+export const WHEEL_KEYS = ["wheelup", "wheeldown", "wheelleft", "wheelright"] as const;
+
+export function isMouseButtonKey(key: string): boolean {
+  return (MOUSE_BUTTON_KEYS as readonly string[]).includes(key);
+}
+
+export function isWheelKey(key: string): boolean {
+  return (WHEEL_KEYS as readonly string[]).includes(key);
+}
 
 // Physical keys whose meaning should not depend on Shift/Alt or the layout (US positions).
 const CODE_KEYS: Record<string, string> = {
@@ -89,6 +109,9 @@ export function parseChord(input: string): Chord {
   if (!keyPart) throw new Error(`Missing key in "${input}"`);
   if (MODIFIERS[keyPart.toLowerCase()]) throw new Error(`Missing key after modifiers in "${input}"`);
   chord.key = normalizeKeyName(keyPart);
+  if (chord.key === "click" && !chord.ctrl && !chord.shift && !chord.alt && !chord.meta) {
+    throw new Error(`"click" needs a modifier, e.g. ctrl+click: a plain click must stay a click`);
+  }
   return chord;
 }
 

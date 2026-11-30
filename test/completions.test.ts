@@ -33,6 +33,24 @@ describe("completionsAt", () => {
     expect(at(`[{ "|": 1 }]`).result!.items.map((i) => i.label)).toEqual(["key", "command", "when", "args"]);
   });
 
+  it("completes key names after the last +, from two letters", () => {
+    const { text, result } = at(`[{ "key": "ctrl+cl|" }]`);
+    expect(result!.items.map((i) => i.label)).toEqual(["click"]);
+    expect(text.slice(result!.from, result!.to)).toBe("cl");
+    expect(at(`[{ "key": "alt+wheel|" }]`).result!.items.map((i) => i.label)).toEqual([
+      "wheelup",
+      "wheeldown",
+      "wheelleft",
+      "wheelright",
+    ]);
+  });
+
+  it("leaves single characters and complete key names alone", () => {
+    expect(at(`[{ "key": "ctrl+c|" }]`).result).toBeNull();
+    expect(at(`[{ "key": "ctrl+|" }]`).result).toBeNull();
+    expect(at(`[{ "key": "ctrl+click|" }]`).result).toBeNull();
+  });
+
   it("works in an unterminated string while typing", () => {
     expect(at(`[{ "command": "cursor.wo|`).result!.items[0].label).toBe("cursor.wordLeft");
   });

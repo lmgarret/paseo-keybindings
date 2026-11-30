@@ -17,7 +17,8 @@ Both screens open from the Command Center (Cmd/Ctrl+K).
 
 A table of every command with its keybinding, `when`, and source (Default, User, or Paseo).
 
-- Search by text, or with **Record Keys** to find what a key combination does.
+- Search by text, or with **Record Keys** to find what a key combination does. While recording,
+  click or scroll inside the search box to look up a mouse binding.
 - Narrow a search to one column with `@source:user`, `@command:copy`, `@keybinding:ctrl+k`, or
   `@when:terminalFocus`. The User / Default / Paseo / Unbound toggles above the table add and remove
   `@source:` filters.
@@ -27,7 +28,8 @@ A table of every command with its keybinding, `when`, and source (Default, User,
 - A binding that shares its key names the others (**Also on this key: …**). Click the warning to list
   every binding on that key; clear the filter with the × in the search box.
 - The binding dialog records keys (press the combination, then Enter), lists the bindings already on
-  that key, and checks the `when` clause as you type.
+  that key, and checks the `when` clause as you type. While recording, a dashed area takes mouse
+  buttons and the wheel (Ctrl+click, right-click, back/forward buttons, Alt+scroll, …).
 - Editing a Default or Paseo row adds a user binding plus a `-command` entry that frees the old key.
 
 **Paseo** rows are Paseo's shortcuts for your platform, with the rebinds saved in Paseo's

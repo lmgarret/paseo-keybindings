@@ -9,6 +9,10 @@
   change their keys; the table lists them read-only. On Linux and Windows only the zoom keys are
   listed: the others are untested. The key recorder turns the zoom keys off while it records, but
   cannot record the other blocked keys (pressing them hides, minimizes, or quits the app).
+- Mouse back/forward buttons on Windows also reach the desktop app as app commands, which the page
+  cannot block.
+- Telling a notched wheel from a trackpad relies on Chromium's `wheelDelta` (multiples of 120 per
+  notch); a wheel that reports otherwise steps once per gesture.
 - The file lives on the daemon host, so each host has its own bindings.
 - No `composerFocus` context: the composer has no stable DOM marker to target. Paseo's composer
   actions still apply Paseo's own focus rules.

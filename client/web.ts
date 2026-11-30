@@ -3,8 +3,23 @@
 import { copyText } from "@getpaseo/plugin/client/ui";
 import { Platform } from "react-native";
 import { copyLines, deleteLines, type EditResult, moveLines } from "./editor-ops";
-import { type Chord, chordFromEvent, type KeyEventLike } from "./keys";
-import { type CommandHandler, compileKeybindings, dispatchKeybinding, type Keybinding } from "./keybindings";
+import { type Chord, chordFromEvent, formatChord, isMouseButtonKey, isWheelKey, type KeyEventLike } from "./keys";
+import {
+  type CommandHandler,
+  type CompiledKeybinding,
+  compileKeybindings,
+  dispatchKeybinding,
+  type Keybinding,
+  matchKeybindings,
+} from "./keybindings";
+import {
+  chordFromMouseEvent,
+  chordFromWheelEvent,
+  isNotchedWheel,
+  type MouseEventLike,
+  type WheelEventLike,
+  WheelSteps,
+} from "./mouse";
 import {
   type AppPlatform,
   isPaseoKeyFor,
@@ -19,9 +34,16 @@ import { lineEnd, lineStart, wordEndAfter, wordStartBefore } from "./text-motion
 import type { WhenContext } from "./when";
 
 // This plugin typechecks without the DOM library. Declare only what this module uses.
+type DomListener = (event: never) => void;
+type ListenerOptions = boolean | { capture?: boolean; passive?: boolean };
+interface DomEventTarget {
+  addEventListener(type: string, listener: DomListener, options?: ListenerOptions): void;
+  removeEventListener(type: string, listener: DomListener, options?: ListenerOptions): void;
+}
 interface DomElement {
   tagName: string;
   isContentEditable?: boolean;
+  focus?(): void;
   closest(selector: string): DomElement | null;
   querySelector(selector: string): DomElement | null;
   dispatchEvent(event: unknown): boolean;
@@ -49,6 +71,23 @@ interface DomKeyboardEvent extends KeyEventLike {
   stopPropagation(): void;
 }
 type KeydownListener = (event: DomKeyboardEvent) => void;
+interface DomPointerEvent extends MouseEventLike {
+  type: string;
+  target: unknown;
+  /** "mouse", "pen" or "touch"; absent on plain mouse events. */
+  pointerType?: string;
+  defaultPrevented: boolean;
+  preventDefault(): void;
+  stopPropagation(): void;
+}
+interface DomWheelEvent extends WheelEventLike {
+  type: string;
+  target: unknown;
+  timeStamp: number;
+  defaultPrevented: boolean;
+  preventDefault(): void;
+  stopPropagation(): void;
+}
 interface DomEditorNode extends DomTextControl {
   focus(): void;
   setAttribute(name: string, value: string): void;
@@ -56,11 +95,9 @@ interface DomEditorNode extends DomTextControl {
   addEventListener(type: "keydown", listener: KeydownListener): void;
   removeEventListener(type: "keydown", listener: KeydownListener): void;
 }
-declare const window: {
+declare const window: DomEventTarget & {
   /** The event being dispatched (legacy, supported by Chromium/Electron). */
   event?: unknown;
-  addEventListener(type: "keydown", listener: KeydownListener, capture: boolean): void;
-  removeEventListener(type: "keydown", listener: KeydownListener, capture: boolean): void;
 };
 declare const document: {
   activeElement: DomElement | null;
@@ -99,7 +136,7 @@ const TERMINAL_SELECTOR = ".xterm";
 // ---------------------------------------------------------------------------
 // Focus and selection
 
-function focusedElement(event?: DomKeyboardEvent): DomElement | null {
+function focusedElement(event?: { target: unknown }): DomElement | null {
   const target = event?.target as DomElement | null | undefined;
   if (target && typeof target.closest === "function") return target;
   return document.activeElement;
@@ -531,6 +568,28 @@ function addPreResolveHook(handler: PreResolve): () => void {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Mouse bindings. Paseo has no mouse shortcuts, so plain capture-phase listeners run before anything
+// else on the page.
+
+/** The element a click would focus under the pointer: the terminal's input, or the text field. */
+function focusTargetFor(el: DomElement | null): DomElement | null {
+  if (!el) return null;
+  const terminal = el.closest(TERMINAL_SELECTOR);
+  if (terminal) return terminal.querySelector("textarea");
+  if (asTextControl(el)) return el;
+  if (el.isContentEditable) return el.closest('[contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]');
+  return null;
+}
+
+/** Events that follow a button press. Once a binding took the press, they are swallowed too. */
+const FOLLOW_UP_EVENTS = ["pointerup", "mousedown", "mouseup", "click", "auxclick", "contextmenu"];
+/** Upper bound (ms) on swallowing follow-ups, in case the next press never comes. */
+const FOLLOW_UP_TIMEOUT = 1500;
+const WHEEL_OPTIONS = { capture: true, passive: false };
+
+const isPlainClick = (chord: Chord) => formatChord(chord) === "click";
+
 export interface KeybindingsController {
   /** Replaces the user's bindings (layered after the defaults given at install). */
   setBindings(user: readonly Keybinding[]): void;
@@ -538,7 +597,7 @@ export interface KeybindingsController {
 }
 
 /**
- * Registers one capture-phase keydown listener on window. No-op on native platforms.
+ * Registers capture-phase keydown, pointer, and wheel listeners on window. No-op on native platforms.
  */
 export function installKeybindings(defaults: readonly Keybinding[]): KeybindingsController {
   if (Platform.OS !== "web") return { setBindings() {}, dispose() {} };
@@ -551,6 +610,12 @@ export function installKeybindings(defaults: readonly Keybinding[]): Keybindings
     );
   let compiled = compile([]);
   const platform = platformFlags();
+  // Mouse listeners return at once unless a binding uses a mouse button or the wheel.
+  const usesMouse = (list: readonly CompiledKeybinding[]) => ({
+    buttons: list.some((entry) => isMouseButtonKey(entry.chord.key)),
+    wheel: list.some((entry) => isWheelKey(entry.chord.key)),
+  });
+  let mouse = usesMouse(compiled);
 
   // Each event is resolved once: in the pre-resolve hook when Paseo's listener asks, otherwise in our
   // own listener. Returns true when a binding took the key (Paseo must then skip it).
@@ -580,15 +645,82 @@ export function installKeybindings(defaults: readonly Keybinding[]): Keybindings
     tryHandle(event);
   };
 
+  /**
+   * Runs a mouse binding. Contexts describe the element under the pointer, and when a binding
+   * matches, that element's terminal or text field gets focus first (as a click would), since
+   * commands act on the focused element. True when a binding took the event.
+   */
+  const runPointer = (event: { target: unknown }, chord: Chord): boolean => {
+    const target = focusedElement(event);
+    const context = readContext(target, platform);
+    if (matchKeybindings(compiled, chord, context).length === 0) return false;
+    const focusTarget = focusTargetFor(target);
+    if (focusTarget && focusTarget !== document.activeElement) focusTarget.focus?.();
+    try {
+      // "release" only matters for Paseo's keys; for the mouse it lets the event through.
+      return dispatchKeybinding(compiled, chord, context, COMMANDS) === true;
+    } catch (error) {
+      console.warn("[keybindings] command failed", error);
+      return false;
+    }
+  };
+
+  // A handled press swallows its follow-ups (click, context menu, back navigation on mouseup) until
+  // the next press.
+  let swallow: { button: number; until: number } | null = null;
+  const onPointerDown = (event: DomPointerEvent) => {
+    swallow = null;
+    if (!mouse.buttons || event.pointerType !== "mouse" || event.defaultPrevented || isRecording()) return;
+    const chord = chordFromMouseEvent(event);
+    if (!chord || !runPointer(event, chord)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    swallow = { button: event.button, until: Date.now() + FOLLOW_UP_TIMEOUT };
+  };
+  const onFollowUp = (event: DomPointerEvent) => {
+    if (!swallow) return;
+    if (Date.now() > swallow.until) {
+      swallow = null;
+      return;
+    }
+    // A context menu follows a right click, and Ctrl+click on macOS.
+    if (event.type !== "contextmenu" && event.button !== swallow.button) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  // The binding runs once per wheel step; the rest of a taken gesture is swallowed so the page does
+  // not scroll.
+  const wheelSteps = new WheelSteps();
+  let wheelTaken = false;
+  const onWheel = (event: DomWheelEvent) => {
+    if (!mouse.wheel || event.defaultPrevented || isRecording()) return;
+    const chord = chordFromWheelEvent(event);
+    if (!chord) return;
+    if (wheelSteps.step(formatChord(chord), event.timeStamp, isNotchedWheel(event))) {
+      wheelTaken = runPointer(event, chord);
+    }
+    if (!wheelTaken) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
   window.addEventListener("keydown", onKeyDown, true);
+  window.addEventListener("pointerdown", onPointerDown, true);
+  for (const type of FOLLOW_UP_EVENTS) window.addEventListener(type, onFollowUp, true);
+  window.addEventListener("wheel", onWheel, WHEEL_OPTIONS);
   const releaseHook = addPreResolveHook(tryHandle);
   return {
     setBindings(next) {
       compiled = compile(next);
+      mouse = usesMouse(compiled);
     },
     dispose() {
       releaseHook();
       window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      for (const type of FOLLOW_UP_EVENTS) window.removeEventListener(type, onFollowUp, true);
+      window.removeEventListener("wheel", onWheel, WHEEL_OPTIONS);
     },
   };
 }
@@ -602,11 +734,15 @@ export const canRecordKeys = Platform.OS === "web";
  * Captures key chords until stopped: every chord goes to `onChord`, bindings are paused, and
  * keys do not reach the app, Paseo's shortcuts included (the pre-resolve hook hides them from
  * Paseo while recording). Plain Enter calls `onEnter`, plain Escape calls `onEscape`.
+ * Mouse buttons and the wheel are recorded inside `mouseArea` only, so the rest of the page (the
+ * Stop button) still takes clicks.
  */
 export function recordKeys(handlers: {
   onChord(chord: Chord): void;
   onEnter?(): void;
   onEscape?(): void;
+  /** A View's DOM node on web. */
+  mouseArea?: unknown;
 }): () => void {
   if (!canRecordKeys) return () => {};
   shared.__paseoKeybindingsRecording = (shared.__paseoKeybindingsRecording ?? 0) + 1;
@@ -622,10 +758,13 @@ export function recordKeys(handlers: {
     else handlers.onChord(chord);
   };
   window.addEventListener("keydown", onKeyDown, true);
+  const area = handlers.mouseArea as DomEventTarget | null | undefined;
+  const stopMouse = typeof area?.addEventListener === "function" ? recordMouse(area, handlers.onChord) : () => {};
   let stopped = false;
   return () => {
     if (stopped) return;
     stopped = true;
+    stopMouse();
     window.removeEventListener("keydown", onKeyDown, true);
     shared.__paseoKeybindingsRecording = Math.max(0, (shared.__paseoKeybindingsRecording ?? 1) - 1);
     if (shared.__paseoKeybindingsRecording === 0) setMenuCapturing(false);
@@ -641,6 +780,39 @@ function setMenuCapturing(capturing: boolean): void {
   const desktop = (globalThis as { paseoDesktop?: { menu?: { setCapturingShortcut?(capturing: boolean): Promise<unknown> } } })
     .paseoDesktop;
   desktop?.menu?.setCapturingShortcut?.(capturing)?.catch(() => {});
+}
+
+/** Records mouse buttons and wheel steps inside `area`. A plain click passes through untouched. */
+function recordMouse(area: DomEventTarget, onChord: (chord: Chord) => void): () => void {
+  const swallow = (event: { preventDefault(): void; stopPropagation(): void }) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const onPointerDown = (event: DomPointerEvent) => {
+    if (event.pointerType !== "mouse") return;
+    const chord = chordFromMouseEvent(event);
+    if (!chord || isPlainClick(chord)) return;
+    swallow(event);
+    onChord(chord);
+  };
+  const onFollowUp = (event: DomPointerEvent) => {
+    const chord = chordFromMouseEvent(event);
+    if (event.type === "contextmenu" || !chord || !isPlainClick(chord)) swallow(event);
+  };
+  const steps = new WheelSteps();
+  const onWheel = (event: DomWheelEvent) => {
+    swallow(event);
+    const chord = chordFromWheelEvent(event);
+    if (chord && steps.step(formatChord(chord), event.timeStamp, isNotchedWheel(event))) onChord(chord);
+  };
+  area.addEventListener("pointerdown", onPointerDown);
+  for (const type of FOLLOW_UP_EVENTS) area.addEventListener(type, onFollowUp);
+  area.addEventListener("wheel", onWheel, { passive: false });
+  return () => {
+    area.removeEventListener("pointerdown", onPointerDown);
+    for (const type of FOLLOW_UP_EVENTS) area.removeEventListener(type, onFollowUp);
+    area.removeEventListener("wheel", onWheel);
+  };
 }
 
 // ---------------------------------------------------------------------------

@@ -8,7 +8,7 @@
 
 | Field     | Meaning                                                                                  |
 | --------- | ---------------------------------------------------------------------------------------- |
-| `key`     | `ctrl+c`, `alt+shift+left`, `ctrl++`. Modifiers: `ctrl`, `shift`, `alt`/`option`, `meta`/`cmd`. |
+| `key`     | `ctrl+c`, `alt+shift+left`, `ctrl++`, `ctrl+click`, `alt+wheelup`. Modifiers: `ctrl`, `shift`, `alt`/`option`, `meta`/`cmd`. |
 | `command` | A [command id](#commands), its VS Code id, or a [Paseo action](#paseos-actions). `-editor.copy` removes the default (or Paseo) bindings of that command for this key, never your own. |
 | `when`    | Optional clause: [context](#contexts) names with `!`, `&&`, `||`, `( )`. Unknown names are false. |
 | `args`    | Optional command arguments.                                                              |
@@ -22,6 +22,28 @@ gets `preventDefault()` and `stopPropagation()`.
 Letters, digits, and punctuation match by physical key (`event.code`, US positions), so
 Alt/Shift/layout do not change them. Named keys: `left right up down home end pageup pagedown
 backspace delete enter escape tab space`.
+
+### Mouse
+
+Mouse buttons and the wheel take modifiers like keys:
+
+| Key | Input | Aliases |
+| --- | ----- | ------- |
+| `click` | Left button. Needs a modifier: a plain click must stay a click | `leftclick` |
+| `middleclick`, `rightclick` | Middle and right buttons | |
+| `mouse4`, `mouse5` | Back and forward side buttons | `mouseback`, `mouseforward` |
+| `wheelup`, `wheeldown`, `wheelleft`, `wheelright` | One wheel step | `scrollup`, `scrolldown`, … |
+
+- A mouse binding acts where the pointer is. Contexts describe the element under the pointer
+  (`terminalFocus` means "over a terminal"), and when a binding matches, the terminal or text field
+  under the pointer gets focus before the command runs, as a click would.
+- A handled press also swallows its click, context menu, and back/forward navigation.
+- A notched wheel steps once per notch. A trackpad or free-spinning wheel steps once per gesture,
+  momentum included; the rest of the gesture does not scroll the page.
+- With Shift held, horizontal scrolling counts as `shift+wheelup`/`shift+wheeldown`: macOS turns
+  Shift+wheel into horizontal scrolling.
+- On macOS, Ctrl+click is the system right-click, and a trackpad pinch arrives as `ctrl+wheelup` /
+  `ctrl+wheeldown`.
 
 ## Contexts
 
@@ -121,6 +143,16 @@ Windows Terminal-style Ctrl+C/V on macOS:
 [
   { "key": "ctrl+c", "command": "terminal.copySelection", "when": "terminalFocus && terminalTextSelected" },
   { "key": "ctrl+v", "command": "terminal.paste", "when": "terminalFocus" }
+]
+```
+
+Right-click pastes in the terminal, and Alt+scroll switches tabs:
+
+```json
+[
+  { "key": "rightclick", "command": "terminal.paste", "when": "terminalFocus" },
+  { "key": "alt+wheelup", "command": "workspace.tab.navigate.relative", "args": { "delta": -1 } },
+  { "key": "alt+wheeldown", "command": "workspace.tab.navigate.relative", "args": { "delta": 1 } }
 ]
 ```
 

@@ -78,6 +78,15 @@ const KEY_LABELS: Record<string, string> = {
   backspace: "Backspace",
   delete: "Delete",
   tab: "Tab",
+  click: "Click",
+  middleclick: "Middle click",
+  rightclick: "Right click",
+  mouse4: "Mouse back",
+  mouse5: "Mouse forward",
+  wheelup: "Wheel ↑",
+  wheeldown: "Wheel ↓",
+  wheelleft: "Wheel ←",
+  wheelright: "Wheel →",
 };
 
 /** Renders "ctrl+shift+c" as key caps. */
