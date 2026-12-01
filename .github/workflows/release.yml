@@ -89,7 +89,8 @@ jobs:
 
       - name: Publish to npm
         # Trusted publishing: npm exchanges this job's OIDC token, so no npm token
-        # is stored, and the package gets a provenance attestation. Tags are the
+        # is stored. --provenance attests the source commit and workflow, which lets
+        # the Paseo registry pin the exact commit. Tags are the
         # version; package.json keeps 0.0.0. Skipped when the version is already on
         # npm, so a rerun after a failed release step does not fail here.
         env:
@@ -101,7 +102,7 @@ jobs:
             exit 0
           fi
           npm version "$VERSION" --no-git-tag-version --allow-same-version
-          npm publish --ignore-scripts
+          npm publish --provenance --ignore-scripts
 
       - name: Compose release notes
         env:
