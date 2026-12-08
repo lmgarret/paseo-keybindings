@@ -24,6 +24,7 @@ import {
   type SortOrder,
   sortRows,
   toggleSourceFilter,
+  writtenCommand,
 } from "./table-model";
 import { Banner, Button, KeyCaps, MONO, withAlpha } from "./ui-common";
 import { useKeybindingsFile } from "./use-keybindings-file";
@@ -244,7 +245,7 @@ export function createShortcutsScreen(navigation: ShortcutsNavigation) {
               <Text style={[cell, { fontWeight: "600", flex: 1 }]}>{row.title}</Text>
               {source}
             </View>
-            <Text style={[muted, { fontFamily: MONO }]}>{row.command}</Text>
+            <Text style={[muted, { fontFamily: MONO }]}>{row.name ?? row.command}</Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               {key}
               {conflicts}
@@ -280,7 +281,7 @@ export function createShortcutsScreen(navigation: ShortcutsNavigation) {
               {row.title}
             </Text>
             <Text style={[muted, { fontFamily: MONO }]} numberOfLines={1}>
-              {row.command}
+              {row.name ?? row.command}
             </Text>
           </View>
           <View style={{ flex: 2, gap: 2 }}>
@@ -467,11 +468,11 @@ export function createShortcutsScreen(navigation: ShortcutsNavigation) {
             theme={theme}
             open
             title={`${dialog.mode === "add" ? "Add" : "Change"} keybinding: ${dialog.row.title}`}
-            command={dialog.row.command}
+            command={writtenCommand(dialog.row).command}
             initial={
               dialog.mode === "add"
-                ? { key: "", args: dialog.row.args }
-                : { key: dialog.row.key, when: dialog.row.when, args: dialog.row.args }
+                ? { key: "", args: writtenCommand(dialog.row).args }
+                : { key: dialog.row.key, when: dialog.row.when, args: writtenCommand(dialog.row).args }
             }
             bindingsOn={(key) =>
               filterRows(rows, "", key).filter((row) => dialog.mode === "add" || row.id !== dialog.row.id)

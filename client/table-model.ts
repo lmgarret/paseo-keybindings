@@ -1,9 +1,9 @@
 // Rows of the Keyboard Shortcuts table and the file edits behind each row action. Pure module.
-import { ALL_COMMANDS, canonicalCommand, commandInfo } from "./catalog";
+import { ALL_COMMANDS, canonicalCommand, commandInfo, preferredCommand, resolveCommand } from "./catalog";
 import type { Keybinding } from "./keybindings";
 import { chordsEqual, formatChord, parseChord } from "./keys";
 import { MENU_SHORTCUTS, type MenuShortcut } from "./menu-shortcuts";
-import { NATIVE_SHORTCUTS, type NativeShortcut } from "./native-shortcuts";
+import { type NativeShortcut, nativeShortcuts } from "./native-shortcuts";
 import { type AppPlatform, formatStroke, type PaseoOverrides, platformBindings } from "./paseo-actions";
 import {
   analyzeUserKeybindings,
@@ -20,6 +20,8 @@ export interface ShortcutRow {
   id: string;
   /** Command id (aliases resolved). */
   command: string;
+  /** How keybindings.json names this command with these args on the running Paseo, when not `command`. */
+  name?: string;
   title: string;
   /** Normalized key ("" when unbound). For `digits` rows, the "1" variant. */
   key: string;
@@ -103,7 +105,9 @@ export function nativeRows(platform: AppPlatform, overrides: PaseoOverrides = {}
       shadows: [],
     };
     if (shortcut.args) row.args = { ...shortcut.args };
-    if (last?.digits) {
+    if (shortcut.hold) {
+      row.readOnly = "Held to cycle: change it in Paseo's Settings → Shortcuts";
+    } else if (last?.digits) {
       row.digits = true;
       row.readOnly = "Covers keys 1 to 9: change it in Paseo's Settings → Shortcuts";
     } else if (strokes && strokes.length > 1) {
@@ -156,7 +160,7 @@ export function isDefaultRemoved(binding: Keybinding, userBindings: readonly Key
 export interface PaseoContext {
   platform: AppPlatform;
   overrides?: PaseoOverrides;
-  /** Defaults to the generated table; tests pass their own. */
+  /** Defaults to the running Paseo's table; tests pass their own. */
   shortcuts?: readonly NativeShortcut[];
   /** Defaults to Paseo's desktop menu; tests pass their own. */
   menuShortcuts?: readonly MenuShortcut[];
@@ -167,17 +171,18 @@ export interface PaseoContext {
  * command that has no binding, sorted by title.
  */
 export function buildRows(defaults: readonly Keybinding[], user: UserKeybindings, paseo?: PaseoContext): ShortcutRow[] {
-  const shortcuts = paseo?.shortcuts ?? NATIVE_SHORTCUTS;
+  const shortcuts = paseo?.shortcuts ?? nativeShortcuts();
   const plugin: ShortcutRow[] = [];
   defaults.forEach((binding, i) => {
     if (isDefaultRemoved(binding, user.bindings)) return;
+    const { command, args } = resolveCommand(binding.command, binding.args);
     plugin.push({
       id: `default-${i}`,
-      command: canonicalCommand(binding.command),
-      title: titleFor(binding.command, binding.args, shortcuts),
+      command,
+      title: titleFor(command, args, shortcuts),
       key: normalize(binding.key),
       when: binding.when,
-      args: binding.args,
+      args,
       source: "default",
       conflicts: [],
       shadows: [],
@@ -186,13 +191,14 @@ export function buildRows(defaults: readonly Keybinding[], user: UserKeybindings
   for (const entry of user.entries) {
     const binding = entry.binding;
     if (!binding || binding.command.startsWith("-")) continue;
+    const { command, args } = resolveCommand(binding.command, binding.args);
     plugin.push({
       id: `user-${entry.index}`,
-      command: canonicalCommand(binding.command),
-      title: titleFor(binding.command, binding.args, shortcuts),
+      command,
+      title: titleFor(command, args, shortcuts),
       key: normalize(binding.key),
       when: binding.when,
-      args: binding.args,
+      args,
       source: "user",
       entryIndex: entry.index,
       conflicts: [],
@@ -250,7 +256,20 @@ export function buildRows(defaults: readonly Keybinding[], user: UserKeybindings
       shadows: [],
     });
   }
+  // User rows keep the name in the file; the others take the running Paseo's name.
+  for (const row of rows) {
+    if (row.menu) continue;
+    const written = row.source === "user" ? user.entries[row.entryIndex!]?.binding?.command : undefined;
+    const name = written && commandInfo(written)?.target ? written : row.source === "user" ? row.command : preferredCommand(row.command, row.args).command;
+    if (name !== row.command) row.name = name;
+  }
   return rows.sort((a, b) => a.title.localeCompare(b.title) || SOURCE_ORDER[a.source] - SOURCE_ORDER[b.source]);
+}
+
+/** The command and args to write for a row: its name, without the args that name implies. */
+export function writtenCommand(row: Pick<ShortcutRow, "command" | "name" | "args">): { command: string; args: unknown } {
+  if (!row.name) return { command: row.command, args: row.args };
+  return { command: row.name, args: commandInfo(row.name)?.target?.args ? undefined : row.args };
 }
 
 /** Field filters in a search query, VS Code style: `@source:user`, `@command:copy`, `@keybinding:ctrl`, `@when:focus`. */
@@ -305,11 +324,12 @@ export function filterRows(rows: readonly ShortcutRow[], query: string, keys?: s
   return rows.filter(
     (row) =>
       has(row.source, fields.source) &&
-      (!fields.command || fields.command.some((w) => row.command.toLowerCase().includes(w) || row.title.toLowerCase().includes(w))) &&
+      (!fields.command ||
+        fields.command.some((w) => [row.command, row.name ?? "", row.title].some((f) => f.toLowerCase().includes(w)))) &&
       has(row.key, fields.key) &&
       has(condition(row), fields.when) &&
       (!text ||
-        [row.title, row.command, row.key, row.when ?? "", row.note ?? "", row.source].some((field) =>
+        [row.title, row.command, row.name ?? "", row.key, row.when ?? "", row.note ?? "", row.source].some((field) =>
           field.toLowerCase().includes(text),
         )),
   );
@@ -356,8 +376,13 @@ export function editRow(text: string, user: UserKeybindings, row: ShortcutRow, n
   if (row.source === "user" && row.entryIndex !== undefined) {
     return dropRedundantRemovals(replaceBinding(text, user.entries[row.entryIndex], next), next);
   }
+  const resolved = resolveCommand(next.command, next.args);
   const unchanged =
-    row.key && sameKey(next.key, row.key) && next.when === row.when && JSON.stringify(next.args) === JSON.stringify(row.args);
+    row.key &&
+    sameKey(next.key, row.key) &&
+    next.when === row.when &&
+    resolved.command === row.command &&
+    JSON.stringify(resolved.args) === JSON.stringify(row.args);
   if ((row.source === "default" || row.source === "paseo") && unchanged) return { text };
   let edit = appendBinding(text, user, next);
   if ((row.source === "default" || row.source === "paseo") && row.key) {
@@ -395,7 +420,7 @@ function dropRedundantRemovals(edit: TextEdit, binding: Keybinding): TextEdit {
 }
 
 function removalFor(row: ShortcutRow): Keybinding {
-  const removal: Keybinding = { key: row.key, command: `-${row.command}` };
+  const removal: Keybinding = { key: row.key, command: `-${writtenCommand(row).command}` };
   if (row.when !== undefined) removal.when = row.when;
   return removal;
 }

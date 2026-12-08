@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import { watchKeybindingsFile } from "./shared/contracts";
 import { DEFAULT_KEYBINDINGS } from "./client/defaults";
 import { createJsonScreen } from "./client/json-screen";
+import { setPaseoActionRegistry } from "./client/native-shortcuts";
 import { createShortcutsScreen } from "./client/shortcuts-screen";
 import { analyzeUserKeybindings } from "./client/user-bindings";
 import { installKeybindings } from "./client/web";
@@ -11,6 +12,9 @@ const SHORTCUTS = "shortcuts";
 const JSON_EDITOR = "shortcuts-json";
 
 export default function contribute(client: PluginClientContext) {
+  // Paseo 0.20 moved its shortcuts to an action registry, and added addAction for plugins with it.
+  setPaseoActionRegistry(typeof (client as { addAction?: unknown }).addAction === "function");
+
   // The key listener uses defaults until the user's keybindings.json arrives, then follows it live.
   const controller = installKeybindings(DEFAULT_KEYBINDINGS);
   const release =

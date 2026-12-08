@@ -7,7 +7,16 @@
 // - PASEO_COMMANDS: Paseo's built-in actions under Paseo's own ids, generated from
 //   native-shortcuts.ts. The plugin runs them by pressing their current Paseo key.
 // When an id is in both, Paseo's implementation runs when it has a key, and the plugin's otherwise.
-import { NATIVE_SHORTCUTS } from "./native-shortcuts";
+//
+// Paseo 0.20 renamed its actions ("paseo/workspace.next"). PASEO_ACTION_NAMES accepts those names
+// (and the same without "paseo/") as names for the commands above, with the args they imply. On
+// Paseo 0.20 and later, the editors offer and write them; elsewhere the pre-0.20 ids.
+import {
+  isPaseoActionRegistry,
+  LEGACY_SHORTCUTS,
+  type NativeShortcut,
+  REGISTRY_SHORTCUTS,
+} from "./native-shortcuts";
 
 export const COMMAND_CATALOG = [
   {
@@ -197,16 +206,25 @@ export interface CommandInfo {
   paseo?: boolean;
   /** The plugin implements this command. */
   plugin?: boolean;
+  /** This id is another name for `command` with these args (Paseo 0.20 action ids). */
+  target?: { command: string; args?: Readonly<Record<string, unknown>> };
 }
 
+/** Paseo's commands in every supported version; labels come from the newest table that has the command. */
 function paseoCommands(): CommandInfo[] {
   const byId = new Map<string, { labels: string[]; digits: boolean; delta: boolean }>();
-  for (const shortcut of NATIVE_SHORTCUTS) {
-    const entry = byId.get(shortcut.command) ?? { labels: [], digits: false, delta: false };
-    if (!entry.labels.includes(shortcut.label)) entry.labels.push(shortcut.label);
-    if (shortcut.combo.endsWith("+Digit")) entry.digits = true;
-    if (shortcut.args && "delta" in shortcut.args) entry.delta = true;
-    byId.set(shortcut.command, entry);
+  const tables: readonly (readonly NativeShortcut[])[] = [REGISTRY_SHORTCUTS, LEGACY_SHORTCUTS];
+  for (const table of tables) {
+    const inNewer = new Set(byId.keys());
+    for (const shortcut of table) {
+      // Hold-to-cycle shortcuts are not commands: the plugin cannot hold a key.
+      if (shortcut.hold || inNewer.has(shortcut.command)) continue;
+      const entry = byId.get(shortcut.command) ?? { labels: [], digits: false, delta: false };
+      if (!entry.labels.includes(shortcut.label)) entry.labels.push(shortcut.label);
+      if (shortcut.combo.endsWith("+Digit")) entry.digits = true;
+      if (shortcut.args && "delta" in shortcut.args) entry.delta = true;
+      byId.set(shortcut.command, entry);
+    }
   }
   return [...byId].map(([id, { labels, digits, delta }]) => {
     const info: CommandInfo = {
@@ -235,6 +253,27 @@ export const ALL_COMMANDS: readonly CommandInfo[] = (() => {
   return [...merged.values()];
 })();
 
+/** Paseo 0.20 action ids as names for Paseo's commands; the id without "paseo/" is an alias. */
+export const PASEO_ACTION_NAMES: readonly CommandInfo[] = (() => {
+  const names = new Map<string, CommandInfo>();
+  for (const shortcut of REGISTRY_SHORTCUTS) {
+    if (shortcut.hold || !shortcut.action || names.has(shortcut.action)) continue;
+    const digits = shortcut.combo.endsWith("+Digit");
+    const bare = shortcut.action.slice("paseo/".length);
+    const info: CommandInfo = {
+      id: shortcut.action,
+      title: shortcut.label,
+      description: `Paseo: ${shortcut.label}${digits ? ' (args { "index": 1-9 })' : ""}`,
+      paseo: true,
+      target: { command: shortcut.command, ...(shortcut.args ? { args: shortcut.args } : {}) },
+    };
+    if (bare !== shortcut.command) info.aliases = [bare];
+    if (digits) info.args = { index: 1 };
+    names.set(shortcut.action, info);
+  }
+  return [...names.values()];
+})();
+
 export type CommandId = (typeof COMMAND_CATALOG)[number]["id"];
 
 export const CONTEXT_CATALOG = [
@@ -251,7 +290,7 @@ export const CONTEXT_CATALOG = [
 ] as const;
 
 const commandsById = new Map<string, CommandInfo>();
-for (const command of ALL_COMMANDS) {
+for (const command of [...PASEO_ACTION_NAMES, ...ALL_COMMANDS]) {
   commandsById.set(command.id, command);
   for (const alias of command.aliases ?? []) commandsById.set(alias, command);
 }
@@ -260,7 +299,41 @@ const contextNames = new Set<string>(CONTEXT_CATALOG.map((c) => c.name));
 /** Looks up a command by id or alias. */
 export const commandInfo = (id: string): CommandInfo | undefined => commandsById.get(id);
 
-/** The catalog id for an id or alias; unknown ids are returned unchanged. */
-export const canonicalCommand = (id: string): string => commandsById.get(id)?.id ?? id;
+/** The catalog id for an id or alias (a Paseo action name gives its command); unknown ids are returned unchanged. */
+export const canonicalCommand = (id: string): string => {
+  const info = commandsById.get(id);
+  return info?.target?.command ?? info?.id ?? id;
+};
+
+/** The catalog id and args a binding runs: a Paseo action name gives its command and the args it implies. */
+export function resolveCommand(id: string, args: unknown): { command: string; args: unknown } {
+  const info = commandsById.get(id);
+  if (info?.target) return { command: info.target.command, args: info.target.args ?? args };
+  return { command: info?.id ?? id, args };
+}
+
+const argsMatch = (wanted: Readonly<Record<string, unknown>>, args: unknown) =>
+  Object.entries(wanted).every(([k, v]) => (args as Record<string, unknown> | undefined)?.[k] === v);
+
+/**
+ * How to write a command in keybindings.json for the running Paseo: on 0.20 and later, Paseo's
+ * action name ("paseo/workspace.next") when one names it with these args; otherwise unchanged.
+ */
+export function preferredCommand(command: string, args: unknown): { command: string; args: unknown } {
+  if (!isPaseoActionRegistry()) return { command, args };
+  const id = canonicalCommand(command);
+  const name = PASEO_ACTION_NAMES.find(
+    (n) => n.target!.command === id && (!n.target!.args || argsMatch(n.target!.args, args)),
+  );
+  if (!name) return { command, args };
+  return { command: name.id, args: name.target!.args ? undefined : args };
+}
+
+/** Commands the editors offer: on Paseo 0.20 and later, Paseo's action names replace the ids they name. */
+export function offeredCommands(): readonly CommandInfo[] {
+  if (!isPaseoActionRegistry()) return ALL_COMMANDS;
+  const named = new Set(PASEO_ACTION_NAMES.map((n) => n.target!.command));
+  return [...ALL_COMMANDS.filter((c) => !named.has(c.id) || c.plugin), ...PASEO_ACTION_NAMES];
+}
 
 export const isKnownContext = (name: string): boolean => contextNames.has(name);

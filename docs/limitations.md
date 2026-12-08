@@ -33,7 +33,8 @@ If a Paseo update changes them, the plugin degrades rather than breaking keys:
   bindings there, answering `"hidden"` when one took the key. If Paseo stops reading it, Paseo's
   keys win again.
 - Running Paseo's actions: synthetic key events, which Paseo's handler accepts, built from the
-  action list in `client/native-shortcuts.ts` (extracted from the app, see
-  [Development](development.md)).
+  action list for the running Paseo version (`client/native-shortcuts.ts`, extracted from the app,
+  see [Development](development.md)). Paseo 0.20's hold-to-cycle workspace switcher (Ctrl+Tab) is
+  listed but cannot be run as a command.
 - Your Paseo rebinds: read from Paseo's storage (`@paseo:keyboard-shortcut-overrides`) at each
   keypress, so changes in Paseo's settings apply at once. The table reads them when it opens.
