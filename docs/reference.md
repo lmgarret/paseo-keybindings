@@ -100,6 +100,14 @@ JSON editor's reference and completion list them all. Two take args:
 - `workspace.navigate.index`, `workspace.tab.navigate.index`: `{ "index": 1 }` to `{ "index": 9 }`
 - `workspace.navigate.relative`, `workspace.tab.navigate.relative`: `{ "delta": -1 }` or `{ "delta": 1 }`
 
+Paseo 0.20 renamed its actions, and both names work on every Paseo version. The 0.20 names are the
+ids Paseo uses (`paseo/workspace.new`, `paseo/project.open`, `paseo/workspace.focus.toggle`), with or
+without `paseo/`. They split the `delta` commands: `paseo/workspace.next` is
+`workspace.navigate.relative` with `{ "delta": 1 }`, and `paseo/workspace.previous`,
+`paseo/workspace.tab.next` and `paseo/workspace.tab.previous` follow the same pattern. On Paseo 0.20
+and later, the table and the JSON editor's completion use the 0.20 names, and so do the entries the
+table writes. Your own entries keep the names you wrote.
+
 How they run: Paseo has no plugin API for its actions, so the command presses the action's current
 Paseo key (its default, or your rebind from Paseo's settings) on the focused element, and Paseo's own
 handler runs it, with its own focus rules. A Paseo action with no key on your platform (unassigned

@@ -8,7 +8,7 @@ import {
   CONTEXT_CATALOG,
   PASEO_COMMANDS,
 } from "../client/catalog";
-import { NATIVE_SHORTCUTS } from "../client/native-shortcuts";
+import { ALL_NATIVE_SHORTCUTS } from "../client/native-shortcuts";
 
 const commands = COMMAND_CATALOG as readonly CommandInfo[];
 const allIds = commands.flatMap((c) => [c.id, ...(c.aliases ?? [])]);
@@ -55,13 +55,13 @@ const overlap = () => PASEO_COMMANDS.filter((p) => allIds.includes(p.id));
 
 // Scope guard: the plugin's own commands cover what Paseo does not. An id in both is handled at
 // runtime (Paseo's implementation first), but should be a deliberate choice: when this fails after
-// regenerating client/native-shortcuts.ts, check that the plugin's fallback still makes sense.
+// regenerating the native shortcut tables, check that the plugin's fallback still makes sense.
 describe("no accidental overlap with Paseo's actions", () => {
-  const nativeActions = new Set(NATIVE_SHORTCUTS.map((s) => s.command));
-  const nativeLabels = new Set(NATIVE_SHORTCUTS.map((s) => s.label.toLowerCase()));
+  const nativeActions = new Set(ALL_NATIVE_SHORTCUTS.map((s) => s.command));
+  const nativeLabels = new Set(ALL_NATIVE_SHORTCUTS.map((s) => s.label.toLowerCase()));
 
   it("has a native table to compare against", () => {
-    expect(NATIVE_SHORTCUTS.length).toBeGreaterThan(20);
+    expect(ALL_NATIVE_SHORTCUTS.length).toBeGreaterThan(20);
   });
 
   it("uses no Paseo action id", () => {

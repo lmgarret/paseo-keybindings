@@ -4,7 +4,7 @@
 // Paseo has no plugin API to run its actions, so a Paseo command presses the action's current key:
 // web.ts dispatches the events built here and Paseo's own handler runs the action.
 import { type Chord, chordsEqual } from "./keys";
-import { NATIVE_SHORTCUTS, type NativeShortcut } from "./native-shortcuts";
+import { ALL_NATIVE_SHORTCUTS, type NativeShortcut, nativeShortcuts } from "./native-shortcuts";
 
 export interface AppPlatform {
   mac: boolean;
@@ -196,7 +196,7 @@ export function appliesTo(shortcut: NativeShortcut, platform: AppPlatform): bool
 export function platformBindings(
   platform: AppPlatform,
   overrides: PaseoOverrides,
-  shortcuts: readonly NativeShortcut[] = NATIVE_SHORTCUTS,
+  shortcuts: readonly NativeShortcut[] = nativeShortcuts(),
 ): PaseoBinding[] {
   return shortcuts
     .filter((shortcut) => appliesTo(shortcut, platform))
@@ -208,8 +208,13 @@ export function platformBindings(
     });
 }
 
-/** Commands Paseo implements, in table order. */
-export const PASEO_COMMAND_IDS: readonly string[] = [...new Set(NATIVE_SHORTCUTS.map((s) => s.command))];
+/**
+ * Commands Paseo implements in any supported version, in table order. Hold-to-cycle shortcuts are not
+ * commands: the plugin cannot hold a key.
+ */
+export const PASEO_COMMAND_IDS: readonly string[] = [
+  ...new Set(ALL_NATIVE_SHORTCUTS.filter((s) => !s.hold).map((s) => s.command)),
+];
 
 /** True when a binding's args select this shortcut (e.g. { delta: 1 } for "Next workspace"). */
 function argsSelect(shortcut: NativeShortcut, args: unknown): boolean {
@@ -233,11 +238,13 @@ export function paseoTrigger(
   args: unknown,
   platform: AppPlatform,
   overrides: PaseoOverrides,
-  shortcuts: readonly NativeShortcut[] = NATIVE_SHORTCUTS,
+  shortcuts: readonly NativeShortcut[] = nativeShortcuts(),
 ): PaseoTrigger | null {
   const index = (args as { index?: unknown } | undefined)?.index;
   for (const binding of platformBindings(platform, overrides, shortcuts)) {
-    if (binding.shortcut.command !== command || !binding.strokes || !argsSelect(binding.shortcut, args)) continue;
+    if (binding.shortcut.command !== command || binding.shortcut.hold || !binding.strokes || !argsSelect(binding.shortcut, args)) {
+      continue;
+    }
     const last = binding.strokes[binding.strokes.length - 1];
     if (!last.digits) return { strokes: binding.strokes };
     if (typeof index === "number" && Number.isInteger(index) && index >= 1 && index <= 9) {
@@ -253,7 +260,7 @@ export function isPaseoKeyFor(
   chord: Chord,
   platform: AppPlatform,
   overrides: PaseoOverrides,
-  shortcuts: readonly NativeShortcut[] = NATIVE_SHORTCUTS,
+  shortcuts: readonly NativeShortcut[] = nativeShortcuts(),
 ): boolean {
   return platformBindings(platform, overrides, shortcuts).some((binding) => {
     if (binding.shortcut.command !== command || binding.strokes?.length !== 1) return false;

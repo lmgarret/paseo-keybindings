@@ -1,5 +1,5 @@
 // Binding list compilation and resolution, keybindings.json style. Pure module (no DOM).
-import { canonicalCommand } from "./catalog";
+import { canonicalCommand, resolveCommand } from "./catalog";
 import { type Chord, chordsEqual, parseChord } from "./keys";
 import { compileWhen, type WhenContext, type WhenPredicate } from "./when";
 
@@ -21,6 +21,8 @@ export interface CompiledKeybinding {
    * commands are "-<id>".
    */
   command: string;
+  /** Args the command runs with: the binding's, or those a Paseo action name implies. */
+  args: unknown;
   chord: Chord;
   when: WhenPredicate;
 }
@@ -68,13 +70,13 @@ export function compileKeybindings(
             ),
         );
         if (options.isExternal?.(command)) {
-          kept.push({ binding, command: `-${command}`, chord, when: compileWhen(binding.when) });
+          kept.push({ binding, command: `-${command}`, args: binding.args, chord, when: compileWhen(binding.when) });
         }
         return;
       }
       compiled.push({
         binding,
-        command: canonicalCommand(binding.command),
+        ...resolveCommand(binding.command, binding.args),
         chord,
         when: compileWhen(binding.when),
         isDefault: index < defaultCount,
@@ -122,7 +124,7 @@ export function dispatchKeybinding(
 ): CommandResult {
   for (const entry of matchKeybindings(compiled, chord, context)) {
     const run = commands[entry.command];
-    const result = run ? run(entry.binding.args, chord) : false;
+    const result = run ? run(entry.args, chord) : false;
     if (result !== false) return result;
   }
   return false;
